@@ -169,6 +169,9 @@ dependencies:
   uuid: ^4.5.1
   vector_math: ^2.2.0
   wakelock_plus: ^1.2.8
+  # Windows 任务栏集成：进度条、缩略图工具栏（播放/暂停/上下首）。
+  # 纯 COM 实现，不依赖 C++/WinRT 的 winmd。
+  windows_taskbar: ^1.1.2
   web_socket_channel: ^3.0.3
   webdav_client:
     git:
@@ -268,6 +271,9 @@ flutter:
       platforms: [windows]
     - path: assets/images/logo/desktop/
       platforms: [linux, macos]
+    # 任务栏缩略图工具栏的按钮图标，需要以磁盘文件形式提供给系统。
+    - path: assets/images/taskbar/
+      platforms: [windows]
     - path: assets/images/live/
     - path: assets/images/paycoins/
     - path: assets/shaders/
