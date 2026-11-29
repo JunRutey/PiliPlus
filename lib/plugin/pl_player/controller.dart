@@ -35,6 +35,7 @@ import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/asset_utils.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
+import 'package:PiliPlus/utils/desktop/taskbar_integration.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/box_ext.dart';
@@ -1037,6 +1038,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.playing.listen((bool playing) {
         if (playing) {
           playerStatus = .playing;
+          // 播放成功，说明拉流恢复，重置失败计数以便下次故障能重新重试。
+          _networkErrorCount = 0;
           _stopWakeLockTimer();
           _updatePlaybackState();
           WakelockPlus.enable();
@@ -1054,6 +1057,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _disableAutoEnterPip();
           _updateIOSPip();
         }
+
+        // Windows 任务栏缩略图工具栏的播放/暂停图标要跟着变。
+        TaskbarIntegration.updateFromPlayer(this);
 
         for (final element in _statusListeners) {
           element(playing ? .playing : .paused);
@@ -1093,8 +1099,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           makeHeartBeat(posInSeconds);
         }
 
-        for (final element in _positionListeners) {
-          element(position);
+        // mpv 的 time-pos 是逐视频帧推送的，这里若不做节流，
+        // 每个订阅者都会被每帧回调一次。
+        final now = DateTime.now();
+        if (now.difference(_lastPositionNotify) >=
+            _kPositionNotifyInterval) {
+          _lastPositionNotify = now;
+          for (final element in _positionListeners) {
+            element(position);
+          }
+        }
+
+        // 任务栏进度条不需要逐帧刷新，1 秒一次足够。
+        if (now.difference(_lastTaskbarUpdate) >=
+            _kTaskbarUpdateInterval) {
+          _lastTaskbarUpdate = now;
+          TaskbarIntegration.updateFromPlayer(this);
         }
       }),
       stream.duration.listen((Duration duration) {
@@ -1105,17 +1125,30 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         buffered.value = buffer.inSeconds;
       }),
       stream.buffering.listen((bool buffering) {
+        // 断流重连时 buffering 会高频翻转，每次翻转都会通知所有
+        // 订阅 isBuffering 的 Obx 并触发一次跨进程状态同步。
+        // 状态没变就不必重复处理。
+        if (isBuffering.value == buffering) return;
         isBuffering.value = buffering;
         if (!playerStatus.isCompleted) {
           _stopWakeLockTimer();
-          _updatePlaybackState();
+          // audio_service 的 playbackState.add 每次都要做一次
+          // MethodChannel 往返（原生侧 setState）。断流重连时
+          // buffering 翻转密集，这里节流避免高频跨进程调用。
+          final now = DateTime.now();
+          if (now.difference(_lastPlaybackStateSync) >=
+              _kPlaybackStateSyncInterval) {
+            _lastPlaybackStateSync = now;
+            _updatePlaybackState();
+          }
         }
       }),
       if (kDebugMode)
         stream.log.listen(((PlayerLog log) {
           if (log.level == 'error' || log.level == 'fatal') {
+            // 同样不要带上整个播放列表，避免高频写盘。
             Utils.reportError(
-              '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
+              '${log.level}: ${log.prefix}: ${log.text}',
               null,
             );
           } else {
@@ -1135,30 +1168,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
           return;
         }
-        if (event.startsWith("Failed to open https://") ||
-            event.startsWith("Can not open external file https://") ||
-            //tcp: ffurl_read returned 0xdfb9b0bb
-            //tcp: ffurl_read returned 0xffffff99
-            event.startsWith('tcp: ffurl_read returned ')) {
-          EasyThrottle.throttle(
-            'controllerStream.error.listen',
-            const Duration(milliseconds: 10000),
-            () => Timer(const Duration(milliseconds: 3000), () {
-              // if (kDebugMode) {
-              //   debugPrint("isBuffering.value: ${isBuffering.value}");
-              // }
-              // if (kDebugMode) {
-              //   debugPrint("_buffered.value: ${_buffered.value}");
-              // }
-              if (isBuffering.value && buffered.value == 0) {
-                SmartDialog.showToast(
-                  '视频链接打开失败，重试中',
-                  displayTime: const Duration(milliseconds: 500),
-                );
-                refreshPlayer();
-              }
-            }),
-          );
+        if (_isNetworkError(event)) {
+          _retryOnNetworkError();
         } else if (event.startsWith('Could not open codec')) {
           SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
         } else if (!onlyPlayAudio.value) {
@@ -1169,12 +1180,101 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             return;
           }
           if (!kDebugMode) {
-            Utils.reportError('$event\n${player.state.playlist}');
+            // 不要带上 player.state.playlist：那是整个播放列表，
+            // 动辄几十 KB。错误事件在拉流失败时会高频触发，
+            // 每次都全量序列化并落盘会把 UI 线程打满。
+            Utils.reportError(event);
           }
           // SmartDialog.showToast('视频加载错误, $event');
         }
       }),
     ];
+  }
+
+  /// 拉流失败类错误。
+  ///
+  /// 这些错误在 CDN 节点异常时会被 mpv 高频抛出，若不识别就会掉进
+  /// 上报分支，反复写日志把 UI 线程打满（见 issue #3620）。
+  static bool _isNetworkError(String event) =>
+      event.startsWith("Failed to open https://") ||
+      event.startsWith("Can not open external file https://") ||
+      //tcp: ffurl_read returned 0xdfb9b0bb
+      //tcp: ffurl_read returned 0xffffff99
+      event.startsWith('tcp: ffurl_read returned ') ||
+      // TLS 连接被对端重置，Windows 上常见于 CDN 节点异常
+      event.startsWith('tls: IO error') ||
+      event.startsWith('tls: failed') ||
+      // 数据流提前结束，通常是连接中途断开
+      event.startsWith('https: Stream ends prematurely') ||
+      event.startsWith('http: Stream ends prematurely') ||
+      event.startsWith('Connection reset by peer') ||
+      event.startsWith('Connection timed out') ||
+      event.startsWith('Connection refused') ||
+      event.startsWith('Server returned 5') ||
+      event.startsWith('Server returned 4');
+
+  /// 连续拉流失败的重试计数。
+  ///
+  /// 无上限的重试会形成「失败 → 重开媒体 → 再失败」的恶性循环，
+  /// 单核占满 UI 线程且窗口无响应。
+  int _networkErrorCount = 0;
+
+  /// 上次通知位置监听器的时间。
+  DateTime _lastPositionNotify = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 位置监听器的最小通知间隔。
+  ///
+  /// mpv 的 time-pos 逐视频帧推送，弹幕等订阅者不需要帧级精度。
+  static const _kPositionNotifyInterval = Duration(milliseconds: 100);
+
+  /// 上次刷新 Windows 任务栏进度的时间。
+  DateTime _lastTaskbarUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 任务栏进度条的刷新间隔。
+  static const _kTaskbarUpdateInterval = Duration(seconds: 1);
+
+  /// 上次同步播放状态到原生侧的时间。
+  DateTime _lastPlaybackStateSync = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 播放状态同步的最小间隔。
+  ///
+  /// audio_service 每次 playbackState.add 都要跨 MethodChannel 往返一次，
+  /// 断流重连时 buffering 翻转密集，需要节流。
+  static const _kPlaybackStateSyncInterval = Duration(milliseconds: 500);
+
+  /// 重试间隔随失败次数递增（3s → 6s → 9s），避免持续打同一个节点。
+  static const _kRetryBaseDelay = Duration(milliseconds: 3000);
+  static const _kMaxNetworkRetry = 3;
+
+  void _retryOnNetworkError() {
+    // EasyThrottle.throttle 的语义是「首次立即执行，之后窗口内丢弃」。
+    // 计数必须只在真正发起重试时递增，不能在每次错误事件都累加——
+    // 一次断流会抛几十条错误，那样会瞬间耗尽重试次数。
+    EasyThrottle.throttle(
+      'controllerStream.error.listen',
+      const Duration(milliseconds: 10000),
+      () {
+        if (_networkErrorCount >= _kMaxNetworkRetry) {
+          // 已达重试上限，停止重试并提示用户，避免 UI 线程空转。
+          if (_networkErrorCount == _kMaxNetworkRetry) {
+            _networkErrorCount++;
+            SmartDialog.showToast('视频链接打开失败，请尝试切换 CDN 或稍后重试');
+          }
+          return;
+        }
+        _networkErrorCount++;
+        final delay = _kRetryBaseDelay * _networkErrorCount;
+        Timer(delay, () {
+          if (isBuffering.value && buffered.value == 0) {
+            SmartDialog.showToast(
+              '视频链接打开失败，重试中',
+              displayTime: const Duration(milliseconds: 500),
+            );
+            refreshPlayer();
+          }
+        });
+      },
+    );
   }
 
   /// 移除事件监听
@@ -1668,6 +1768,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (showSeekPreview) {
       _clearPreview();
     }
+    TaskbarIntegration.resetThumbnailToolbar();
+    TaskbarIntegration.resetProgress();
     if (Platform.isAndroid) {
       AndroidHelper$ToDart.onUserLeaveHint = null;
     } else if (Platform.isIOS) {

@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -35,24 +36,27 @@ List<SettingsModel> get videoSettings => [
     setKey: SettingBoxKey.p1080,
     defaultVal: true,
   ),
-  NormalModel(
-    title: 'B站定向流量支持',
-    subtitle: '若套餐含B站定向流量，则会自动使用。可查阅运营商的流量记录确认。',
-    leading: const Icon(Icons.perm_data_setting_outlined),
-    getTrailing: (theme) => IgnorePointer(
-      child: Transform.scale(
-        scale: 0.8,
-        alignment: Alignment.centerRight,
-        child: Switch(
-          value: true,
-          onChanged: (_) {},
-          thumbIcon: WidgetStateProperty.all(
-            const Icon(Icons.lock_outline_rounded),
+  // 运营商定向流量是移动网络场景，且本项没有实际实现，
+  // 桌面端展示一个永远锁定的开关没有意义。
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: 'B站定向流量支持',
+      subtitle: '若套餐含B站定向流量，则会自动使用。可查阅运营商的流量记录确认。',
+      leading: const Icon(Icons.perm_data_setting_outlined),
+      getTrailing: (theme) => IgnorePointer(
+        child: Transform.scale(
+          scale: 0.8,
+          alignment: Alignment.centerRight,
+          child: Switch(
+            value: true,
+            onChanged: (_) {},
+            thumbIcon: WidgetStateProperty.all(
+              const Icon(Icons.lock_outline_rounded),
+            ),
           ),
         ),
       ),
     ),
-  ),
   NormalModel(
     title: 'CDN 设置',
     leading: const Icon(MdiIcons.cloudPlusOutline),
@@ -88,13 +92,15 @@ List<SettingsModel> get videoSettings => [
         '当前画质：${VideoQuality.fromCode(Pref.defaultVideoQa).desc}',
     onTap: _showVideoQaDialog,
   ),
-  NormalModel(
-    title: '蜂窝网络画质',
-    leading: const Icon(Icons.video_settings_outlined),
-    getSubtitle: () =>
-        '当前画质：${VideoQuality.fromCode(Pref.defaultVideoQaCellular).desc}',
-    onTap: _showVideoCellularQaDialog,
-  ),
+  // 蜂窝网络画质只在移动端被读取，桌面端 isWiFi 恒为 true。
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '蜂窝网络画质',
+      leading: const Icon(Icons.video_settings_outlined),
+      getSubtitle: () =>
+          '当前画质：${VideoQuality.fromCode(Pref.defaultVideoQaCellular).desc}',
+      onTap: _showVideoCellularQaDialog,
+    ),
   NormalModel(
     title: '默认音质',
     leading: const Icon(Icons.music_video_outlined),
@@ -102,26 +108,28 @@ List<SettingsModel> get videoSettings => [
         '当前音质：${AudioQuality.fromCode(Pref.defaultAudioQa).desc}',
     onTap: _showAudioQaDialog,
   ),
-  NormalModel(
-    title: '蜂窝网络音质',
-    leading: const Icon(Icons.music_video_outlined),
-    getSubtitle: () =>
-        '当前音质：${AudioQuality.fromCode(Pref.defaultAudioQaCellular).desc}',
-    onTap: _showAudioCellularQaDialog,
-  ),
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '蜂窝网络音质',
+      leading: const Icon(Icons.music_video_outlined),
+      getSubtitle: () =>
+          '当前音质：${AudioQuality.fromCode(Pref.defaultAudioQaCellular).desc}',
+      onTap: _showAudioCellularQaDialog,
+    ),
   NormalModel(
     title: '直播默认画质',
     leading: const Icon(Icons.video_settings_outlined),
     getSubtitle: () => '当前画质：${LiveQuality.fromCode(Pref.liveQuality).desc}',
     onTap: _showLiveQaDialog,
   ),
-  NormalModel(
-    title: '蜂窝网络直播默认画质',
-    leading: const Icon(Icons.video_settings_outlined),
-    getSubtitle: () =>
-        '当前画质：${LiveQuality.fromCode(Pref.liveQualityCellular).desc}',
-    onTap: _showLiveCellularQaDialog,
-  ),
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '蜂窝网络直播默认画质',
+      leading: const Icon(Icons.video_settings_outlined),
+      getSubtitle: () =>
+          '当前画质：${LiveQuality.fromCode(Pref.liveQualityCellular).desc}',
+      onTap: _showLiveCellularQaDialog,
+    ),
   NormalModel(
     title: '首选解码格式',
     leading: const Icon(Icons.movie_creation_outlined),
@@ -129,13 +137,14 @@ List<SettingsModel> get videoSettings => [
         '首选解码格式：${(Pref.preferCodecs.map((i) => i.name).join(","))}，请根据设备支持情况与需求调整',
     onTap: _showCodecsDialog,
   ),
-  NormalModel(
-    title: '蜂窝网络首选解码格式',
-    leading: const Icon(Icons.movie_creation_outlined),
-    getSubtitle: () =>
-        '首选解码格式：${(Pref.preferCodecsCellular.map((i) => i.name).join(","))}，请根据设备支持情况与需求调整',
-    onTap: _showCellularCodecsDialog,
-  ),
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '蜂窝网络首选解码格式',
+      leading: const Icon(Icons.movie_creation_outlined),
+      getSubtitle: () =>
+          '首选解码格式：${(Pref.preferCodecsCellular.map((i) => i.name).join(","))}，请根据设备支持情况与需求调整',
+      onTap: _showCellularCodecsDialog,
+    ),
   if (kDebugMode || Platform.isAndroid)
     NormalModel(
       title: '音频输出设备',

@@ -87,31 +87,39 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.showFsScreenshotBtn,
     defaultVal: true,
   ),
-  SwitchModel(
-    title: '全屏显示电池电量',
-    leading: const Icon(Icons.battery_3_bar),
-    setKey: SettingBoxKey.showBatteryLevel,
-    defaultVal: PlatformUtils.isMobile,
-  ),
-  const SwitchModel(
-    title: '双击快退/快进',
-    subtitle: '左侧双击快退/右侧双击快进，关闭则双击均为暂停/播放',
-    leading: Icon(Icons.touch_app_outlined),
-    setKey: SettingBoxKey.enableQuickDouble,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '左右侧滑动调节亮度/音量',
-    leading: Icon(MdiIcons.tuneVerticalVariant),
-    setKey: SettingBoxKey.enableSlideVolumeBrightness,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '滚轮调节音量',
-    leading: Icon(Icons.mouse_outlined),
-    setKey: SettingBoxKey.enableScrollVolume,
-    defaultVal: true,
-  ),
+  // 电池电量取自 battery_plus，桌面机没有电池。
+  if (PlatformUtils.isMobile)
+    SwitchModel(
+      title: '全屏显示电池电量',
+      leading: const Icon(Icons.battery_3_bar),
+      setKey: SettingBoxKey.showBatteryLevel,
+      defaultVal: true,
+    ),
+  // 桌面端双击固定为切换全屏，不走左右快退快进的分支。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '双击快退/快进',
+      subtitle: '左侧双击快退/右侧双击快进，关闭则双击均为暂停/播放',
+      leading: Icon(Icons.touch_app_outlined),
+      setKey: SettingBoxKey.enableQuickDouble,
+      defaultVal: true,
+    ),
+  // 桌面端只有音量一侧有效，亮度采集在桌面端不初始化。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '左右侧滑动调节亮度/音量',
+      leading: Icon(MdiIcons.tuneVerticalVariant),
+      setKey: SettingBoxKey.enableSlideVolumeBrightness,
+      defaultVal: true,
+    ),
+  // 滚轮只有桌面端有。
+  if (PlatformUtils.isDesktop)
+    const SwitchModel(
+      title: '滚轮调节音量',
+      leading: Icon(Icons.mouse_outlined),
+      setKey: SettingBoxKey.enableScrollVolume,
+      defaultVal: true,
+    ),
   if (Platform.isAndroid)
     const SwitchModel(
       title: '调节系统亮度',
@@ -119,12 +127,14 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.setSystemBrightness,
       defaultVal: false,
     ),
-  const SwitchModel(
-    title: '中间滑动进入/退出全屏',
-    leading: Icon(MdiIcons.panVertical),
-    setKey: SettingBoxKey.enableSlideFS,
-    defaultVal: true,
-  ),
+  // 桌面端全屏走原生窗口全屏，鼠标中键/右键已有独立切换。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '中间滑动进入/退出全屏',
+      leading: Icon(MdiIcons.panVertical),
+      setKey: SettingBoxKey.enableSlideFS,
+      defaultVal: true,
+    ),
   const SwitchModel(
     title: '提前初始化播放器',
     subtitle: '相对减少手动播放加载时间',
@@ -145,18 +155,21 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.showDmChart,
     defaultVal: false,
   ),
-  const SwitchModel(
-    title: '启用双指缩小视频',
-    leading: Icon(Icons.pinch),
-    setKey: SettingBoxKey.enableShrinkVideoSize,
-    defaultVal: true,
-  ),
-  const SwitchModel(
-    title: '启用拖拽字幕调整底部边距',
-    leading: Icon(MdiIcons.dragVariant),
-    setKey: SettingBoxKey.enableDragSubtitle,
-    defaultVal: false,
-  ),
+  // 双指缩放与拖拽字幕都是触摸手势，桌面端鼠标走单指平移路径。
+  if (PlatformUtils.isMobile) ...[
+    const SwitchModel(
+      title: '启用双指缩小视频',
+      leading: Icon(Icons.pinch),
+      setKey: SettingBoxKey.enableShrinkVideoSize,
+      defaultVal: true,
+    ),
+    const SwitchModel(
+      title: '启用拖拽字幕调整底部边距',
+      leading: Icon(MdiIcons.dragVariant),
+      setKey: SettingBoxKey.enableDragSubtitle,
+      defaultVal: false,
+    ),
+  ],
   const SwitchModel(
     title: '视频页显示相关视频',
     leading: Icon(MdiIcons.motionPlayOutline),
@@ -169,31 +182,35 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.alwaysExpandIntroPanel,
     defaultVal: false,
   ),
-  const SwitchModel(
-    title: '横屏自动展开视频简介',
-    leading: Icon(Icons.expand_more),
-    setKey: SettingBoxKey.expandIntroPanelH,
-    defaultVal: false,
-  ),
-  SwitchModel(
-    title: '横屏分P/合集列表显示在Tab栏',
-    leading: const Icon(Icons.format_list_numbered_rtl_sharp),
-    setKey: SettingBoxKey.horizontalSeasonPanel,
-    defaultVal: Pref.horizontalScreen,
-  ),
-  SwitchModel(
-    title: '横屏播放页在侧栏打开UP主页',
-    leading: const Icon(Icons.account_circle_outlined),
-    setKey: SettingBoxKey.horizontalMemberPage,
-    defaultVal: Pref.horizontalScreen,
-  ),
-  SwitchModel(
-    title: '横屏在侧栏打开图片预览',
-    leading: const Icon(Icons.photo_outlined),
-    setKey: SettingBoxKey.horizontalPreview,
-    defaultVal: false,
-    onChanged: (value) => ImageGridView.horizontalPreview = value,
-  ),
+  // 以下几项描述的是移动端横屏/折叠屏的侧栏布局，
+  // 桌面端的宽屏布局由 useSideBar 与窗口尺寸决定。
+  if (PlatformUtils.isMobile) ...[
+    const SwitchModel(
+      title: '横屏自动展开视频简介',
+      leading: Icon(Icons.expand_more),
+      setKey: SettingBoxKey.expandIntroPanelH,
+      defaultVal: false,
+    ),
+    SwitchModel(
+      title: '横屏分P/合集列表显示在Tab栏',
+      leading: const Icon(Icons.format_list_numbered_rtl_sharp),
+      setKey: SettingBoxKey.horizontalSeasonPanel,
+      defaultVal: Pref.horizontalScreen,
+    ),
+    SwitchModel(
+      title: '横屏播放页在侧栏打开UP主页',
+      leading: const Icon(Icons.account_circle_outlined),
+      setKey: SettingBoxKey.horizontalMemberPage,
+      defaultVal: Pref.horizontalScreen,
+    ),
+    SwitchModel(
+      title: '横屏在侧栏打开图片预览',
+      leading: const Icon(Icons.photo_outlined),
+      setKey: SettingBoxKey.horizontalPreview,
+      defaultVal: false,
+      onChanged: (value) => ImageGridView.horizontalPreview = value,
+    ),
+  ],
   const SwitchModel(
     title: '显示视频警告/争议信息',
     leading: Icon(Icons.warning_amber_rounded),
@@ -270,12 +287,14 @@ List<SettingsModel> get playSettings => [
       defaultVal: false,
       onChanged: (value) => WindowController.instance.pauseOnMinimize = value,
     ),
-  const SwitchModel(
-    title: '启用键盘控制',
-    leading: Icon(Icons.keyboard_alt_outlined),
-    setKey: SettingBoxKey.keyboardControl,
-    defaultVal: true,
-  ),
+  // 快捷键（空格/F/D/Q/R/方向键）依赖物理键盘，只有桌面端有意义。
+  if (PlatformUtils.isDesktop)
+    const SwitchModel(
+      title: '启用键盘控制',
+      leading: Icon(Icons.keyboard_alt_outlined),
+      setKey: SettingBoxKey.keyboardControl,
+      defaultVal: true,
+    ),
   const SwitchModel(
     title: '自动佩戴直播间粉丝牌',
     leading: Icon(MdiIcons.medalOutline),
@@ -297,13 +316,15 @@ List<SettingsModel> get playSettings => [
     leading: const Icon(Icons.open_in_full),
     onTap: (_, _) => Get.to(const FullScreenSc()),
   ),
-  const SwitchModel(
-    title: '竖屏扩大展示',
-    subtitle: '小屏竖屏视频宽高比由16:9扩大至1:1（不支持收起）；横屏适配时，扩大至9:16',
-    leading: Icon(Icons.expand_outlined),
-    setKey: SettingBoxKey.enableVerticalExpand,
-    defaultVal: false,
-  ),
+  // 竖屏视频扩大展示只在横屏适配（移动端平板/折叠屏）下有意义。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '竖屏扩大展示',
+      subtitle: '小屏竖屏视频宽高比由16:9扩大至1:1（不支持收起）；横屏适配时，扩大至9:16',
+      leading: Icon(Icons.expand_outlined),
+      setKey: SettingBoxKey.enableVerticalExpand,
+      defaultVal: false,
+    ),
   const SwitchModel(
     title: '自动全屏',
     subtitle: '视频开始播放时进入全屏',
@@ -358,13 +379,15 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.pipNoDanmaku,
       defaultVal: false,
     ),
-  const SwitchModel(
-    title: '全屏手势反向',
-    subtitle: '默认播放器中部向上滑动进入全屏，向下退出\n开启后向下全屏，向上退出',
-    leading: Icon(Icons.swap_vert),
-    setKey: SettingBoxKey.fullScreenGestureReverse,
-    defaultVal: false,
-  ),
+  // 全屏手势只作用于触摸的纵向滑动，桌面端无此手势。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '全屏手势反向',
+      subtitle: '默认播放器中部向上滑动进入全屏，向下退出\n开启后向下全屏，向上退出',
+      leading: Icon(Icons.swap_vert),
+      setKey: SettingBoxKey.fullScreenGestureReverse,
+      defaultVal: false,
+    ),
   const SwitchModel(
     title: '全屏展示点赞/投币/收藏等操作按钮',
     leading: Icon(MdiIcons.dotsHorizontalCircleOutline),
@@ -378,12 +401,14 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.enableOnlineTotal,
     defaultVal: false,
   ),
-  NormalModel(
-    title: '默认全屏方向',
-    leading: const Icon(Icons.open_with_outlined),
-    getSubtitle: () => '当前全屏方向：${Pref.fullScreenMode.desc}',
-    onTap: _showFullScreenModeDialog,
-  ),
+  // 屏幕方向锁定只对移动端有意义，桌面端全屏是窗口原生全屏。
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '默认全屏方向',
+      leading: const Icon(Icons.open_with_outlined),
+      getSubtitle: () => '当前全屏方向：${Pref.fullScreenMode.desc}',
+      onTap: _showFullScreenModeDialog,
+    ),
   PopupModel(
     title: '底部进度条展示',
     leading: const Icon(Icons.border_bottom_outlined),
