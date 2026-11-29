@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/slotted_layout_helper.dart';
+import 'package:PiliPlus/utils/desktop/window_drag_area.dart';
 import 'package:flutter/rendering.dart' show ChildLayoutHelper;
 import 'package:material_ui/material_ui.dart';
 
@@ -24,7 +25,12 @@ class SimpleScaffold extends StatelessWidget {
       color: backgroundColor,
       child: ScaffoldLayout(
         fab: fab,
-        appBar: appBar,
+        // 隐藏原生标题栏后，系统不再提供拖动窗口的能力，
+        // 需要让顶栏空白处可以拖动（见 issue #3367）。
+        // 顶栏内的按钮会优先消费手势，不受影响。
+        appBar: appBar == null
+            ? null
+            : WindowDragArea.wrap(appBar!),
         body: body,
       ),
     );

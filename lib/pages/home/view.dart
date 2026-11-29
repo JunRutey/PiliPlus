@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
+import 'package:PiliPlus/utils/desktop/window_drag_area.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
@@ -102,6 +103,9 @@ class _HomePageState extends CommonPageState<HomePage>
         userAvatar(colorScheme: _colorScheme, mainController: _mainController),
       ],
     );
+    // 隐藏原生标题栏后顶栏空白处可以拖动窗口（见 issue #3367）。
+    // 搜索框、消息、头像等控件会优先消费手势。
+    final draggable = WindowDragArea.wrap(child);
     if (_homeController.hideTopBar) {
       if (_mainController.barOffset case final barOffset?) {
         return Obx(
@@ -112,7 +116,7 @@ class _HomePageState extends CommonPageState<HomePage>
               height: Style.topBarHeight - offset,
               child: Padding(
                 padding: padding,
-                child: child,
+                child: draggable,
               ),
             );
           },
@@ -129,7 +133,7 @@ class _HomePageState extends CommonPageState<HomePage>
               duration: const Duration(milliseconds: 500),
               height: showSearchBar ? Style.topBarHeight : 0,
               padding: padding,
-              child: child,
+              child: draggable,
             ),
           );
         });
@@ -138,7 +142,7 @@ class _HomePageState extends CommonPageState<HomePage>
     return Container(
       height: Style.topBarHeight,
       padding: padding,
-      child: child,
+      child: draggable,
     );
   }
 
