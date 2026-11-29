@@ -1,3 +1,4 @@
+import 'dart:async' show scheduleMicrotask;
 import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
@@ -17,7 +18,10 @@ import 'package:PiliPlus/services/logger.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
+import 'package:PiliPlus/utils/desktop/auto_start.dart';
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
+import 'package:PiliPlus/utils/desktop/window_appearance.dart';
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -92,7 +96,7 @@ Future<void> _initAppPath() async {
   appSupportDirPath = (await getApplicationSupportDirectory()).path;
 }
 
-void main() async {
+void main(List<String> args) async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await _initAppPath();
@@ -130,6 +134,8 @@ void main() async {
         ),
       );
     }
+    // 开机自启的真实状态在注册表里，启动时同步回设置项。
+    await AutoStart.sync();
   } else if (Platform.isMacOS || Platform.isLinux) {
     await setupServiceLocator();
   }
@@ -216,14 +222,28 @@ void main() async {
         ..title = Constants.appName;
       if (useContentUnderTitleBar) window.setContentUnderTitleBar(true);
       if (Pref.isWindowMaximized) window.maximize();
+      // 原生标题栏默认只跟随系统主题，应用启动时先按应用主题对齐一次。
+      // 之后主题切换由 main/view.dart 里的监听同步。
+      WindowAppearance.setDarkTitleBar(_isDarkTheme());
       void show([_]) => window
         ..focus()
         ..show();
-      switch (WidgetsBinding.instance.schedulerPhase) {
-        case .idle || .postFrameCallbacks:
-          WidgetsBinding.instance.scheduleFrameCallback(show);
-        case .transientCallbacks || .midFrameMicrotasks || .persistentCallbacks:
-          WidgetsBinding.instance.addPostFrameCallback(show);
+      // 开机自启时静默进入托盘，不弹主窗口。
+      // 但没有托盘图标时不能隐藏——否则窗口唤不回来。
+      if (_isAutoStartLaunch(args) && Pref.showTrayIcon) {
+        // 复用 WindowController 的隐藏逻辑，保证与「退出时最小化」
+        // 的行为一致（Windows 上还需要把窗口透明度设为 0，
+        // 否则会残留一个看不见但仍在任务栏的窗口）。
+        WindowController.instance.hideToTray();
+      } else {
+        switch (WidgetsBinding.instance.schedulerPhase) {
+          case .idle || .postFrameCallbacks:
+            WidgetsBinding.instance.scheduleFrameCallback(show);
+          case .transientCallbacks ||
+              .midFrameMicrotasks ||
+              .persistentCallbacks:
+            WidgetsBinding.instance.addPostFrameCallback(show);
+        }
       }
     }
   }
@@ -235,6 +255,51 @@ KeyEventResult _onKeyEvent(KeyEvent event) {
     return .handled;
   }
   return .ignored;
+}
+
+/// 当前应用是否为深色主题。
+ ///
+/// 启动阶段 [ThemeUtils] 的主题数据尚未初始化，这里按偏好与系统亮度自行判断。
+bool _isDarkTheme() {
+  final mode = Pref.themeMode;
+  if (mode == ThemeMode.dark) return true;
+  if (mode == ThemeMode.light) return false;
+  return PlatformDispatcher.instance.platformBrightness == Brightness.dark;
+}
+
+/// 本次启动是否由开机自启触发。
+///
+/// 开机自启时带上 [AutoStart.startupArgument]，此时静默进入托盘，
+/// 不弹出主窗口打扰用户。
+bool _isAutoStartLaunch(List<String> args) =>
+    args.contains(AutoStart.startupArgument);
+
+/// 把应用主题同步给原生标题栏。
+///
+/// Windows 的原生标题栏只跟随系统主题，应用内切换深浅色时不会跟着变，
+/// 会出现暗色应用配浅色标题栏的割裂感。这里在每次主题变化后同步一次。
+class _TitleBarThemeSync extends StatefulWidget {
+  const _TitleBarThemeSync({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TitleBarThemeSync> createState() => _TitleBarThemeSyncState();
+}
+
+class _TitleBarThemeSyncState extends State<_TitleBarThemeSync> {
+  bool? _isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark != isDark) {
+      _isDark = isDark;
+      // 放到微任务里，避免在 build 过程中发起平台通道调用。
+      scheduleMicrotask(() => WindowAppearance.setDarkTitleBar(isDark));
+    }
+    return widget.child;
+  }
 }
 
 void _onBack() {
@@ -353,9 +418,11 @@ class MyApp extends StatelessWidget {
       );
     }
     if (PlatformUtils.isDesktop) {
-      return BackDetector(
-        onBack: _onBack,
-        child: child,
+      return _TitleBarThemeSync(
+        child: BackDetector(
+          onBack: _onBack,
+          child: child,
+        ),
       );
     }
     return child;
