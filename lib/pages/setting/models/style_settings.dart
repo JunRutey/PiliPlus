@@ -68,14 +68,17 @@ List<SettingsModel> get styleSettings => [
     ),
   ],
   if (Platform.isLinux) _useSSDModel(),
-  SwitchModel(
-    title: '横屏适配',
-    subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',
-    leading: const Icon(Icons.phonelink_outlined),
-    setKey: SettingBoxKey.horizontalScreen,
-    defaultVal: Pref.horizontalScreen,
-    onChanged: _onHorizontalScreenChanged,
-  ),
+  // 横屏适配是移动端平板/折叠屏的屏幕方向锁定，桌面端由窗口决定方向，
+  // 开启只会让横屏相关分支在桌面端误生效。
+  if (PlatformUtils.isMobile)
+    SwitchModel(
+      title: '横屏适配',
+      subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',
+      leading: const Icon(Icons.phonelink_outlined),
+      setKey: SettingBoxKey.horizontalScreen,
+      defaultVal: Pref.horizontalScreen,
+      onChanged: _onHorizontalScreenChanged,
+    ),
   const SwitchModel(
     title: '改用侧边栏',
     subtitle: '开启后底栏与顶栏被替换，且相关设置失效',
@@ -125,13 +128,16 @@ List<SettingsModel> get styleSettings => [
     getSubtitle: () => '当前：${Pref.pageTransition.name}',
     onTap: _showTransitionDialog,
   ),
-  const SwitchModel(
-    title: '优化平板导航栏',
-    leading: Icon(Icons.auto_fix_high),
-    setKey: SettingBoxKey.optTabletNav,
-    defaultVal: true,
-    needReboot: true,
-  ),
+  // 平板导航栏是给移动端平板准备的 Drawer 布局。桌面窗口一旦被拉到
+  // 最短边 ≥ 600dp 就会误触发，把侧栏变成平板形态。
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '优化平板导航栏',
+      leading: Icon(Icons.auto_fix_high),
+      setKey: SettingBoxKey.optTabletNav,
+      defaultVal: true,
+      needReboot: true,
+    ),
   const SwitchModel(
     title: 'MD3样式底栏',
     subtitle: 'Material You设计规范底栏，关闭可变窄',
@@ -419,14 +425,17 @@ List<SettingsModel> get styleSettings => [
     subtitle: '删除或调换Navbar',
     leading: const Icon(Icons.toc_outlined),
   ),
-  SwitchModel(
-    title: '返回时直接退出',
-    subtitle: '开启后在主页任意tab按返回键都直接退出，关闭则先回到Navbar的第一个tab',
-    leading: const Icon(Icons.exit_to_app_outlined),
-    setKey: SettingBoxKey.directExitOnBack,
-    defaultVal: false,
-    onChanged: (value) => Get.find<MainController>().directExitOnBack = value,
-  ),
+  // 返回键直接退出是移动端的行为。桌面端没有返回键，
+  // 关闭应用走窗口标题栏或托盘菜单。
+  if (PlatformUtils.isMobile)
+    SwitchModel(
+      title: '返回时直接退出',
+      subtitle: '开启后在主页任意tab按返回键都直接退出，关闭则先回到Navbar的第一个tab',
+      leading: const Icon(Icons.exit_to_app_outlined),
+      setKey: SettingBoxKey.directExitOnBack,
+      defaultVal: false,
+      onChanged: (value) => Get.find<MainController>().directExitOnBack = value,
+    ),
   if (Platform.isAndroid)
     NormalModel(
       onTap: (context, setState) => Get.toNamed('/displayModeSetting'),

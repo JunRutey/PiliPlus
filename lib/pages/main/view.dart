@@ -71,9 +71,12 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
     }
-    if (!_mainController.useSideBar) {
-      _mainController.useBottomNav = MediaQuery.isPortraitOf(context);
-    }
+    // 「改用侧边栏」开启时用侧栏替换底栏，因此 useBottomNav 必须为 false。
+    // 之前只在 !useSideBar 时赋值，导致开启后 useBottomNav 保持初始值 true，
+    // 反而仍然显示底栏——用户配置的导航项里若没有「我的」，
+    // 就再也进不去「我的」与设置页了（issue #3676）。
+    _mainController.useBottomNav =
+        !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
   }
 
   @override

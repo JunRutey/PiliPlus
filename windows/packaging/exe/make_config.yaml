@@ -7,10 +7,15 @@ publisher_url: https://github.com/bggRGjQaUbCoE/PiliPlus
 display_name: PiliPlus
 # create_desktop_icon: true
 # See: https://jrsoftware.org/ishelp/index.php?topic=setup_defaultdirname
-# install_dir_name: "D:\\HELLO-WORLD"
+# 每用户安装时必须指向用户可写目录，不能落在 Program Files。
+# 见 https://jrsoftware.org/ishelp/index.php?topic=setup_defaultdirname
+install_dir_name: "{localappdata}\\Programs\\PiliPlus"
 # 这里的路径是相对于项目根目录的路径； 图标格式必须是ico格式，不能是png或其它
 setup_icon_file: windows\runner\resources\app_icon.ico
 locales:
   - en
   - zh
-privileges_required: admin
+# 每用户安装，无需 UAC。协议处理器与开机自启都写在 HKCU / {userstartup}，
+# 不需要管理员权限。
+# 见 https://jrsoftware.org/ishelp/index.php?topic=setup_privilegesrequired
+privileges_required: lowest

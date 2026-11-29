@@ -20,6 +20,41 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Inspect Windows SDK layout
+        shell: pwsh
+        run: |
+          Write-Host "WindowsSdkDir = $env:WindowsSdkDir"
+          $kits = "C:\Program Files (x86)\Windows Kits\10"
+          if (Test-Path $kits) {
+            Get-ChildItem $kits -Directory | ForEach-Object {
+              Write-Host "DIR: $($_.Name)"
+              Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "   $($_.Name)" }
+            }
+          } else {
+            Write-Host "not found: $kits"
+          }
+          Write-Host "--- platform.winmd ---"
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits" -Recurse -Filter "platform.winmd" -ErrorAction SilentlyContinue |
+            Select-Object -First 3 | ForEach-Object { Write-Host "FOUND: $($_.FullName)" }
+          Write-Host "--- References tree ---"
+          $refs = "C:\Program Files (x86)\Windows Kits\10\References"
+          if (Test-Path $refs) {
+            Get-ChildItem $refs -Directory | ForEach-Object {
+              Write-Host "REF: $($_.Name)"
+              Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue |
+                ForEach-Object {
+                  Write-Host "   $($_.Name)  (winmd count: $((Get-ChildItem $_.FullName -Filter *.winmd -ErrorAction SilentlyContinue).Count))"
+                }
+            }
+          }
+          Write-Host "--- UnionMetadata ---"
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits" -Recurse -Directory -Filter "UnionMetadata" -ErrorAction SilentlyContinue |
+            Select-Object -First 3 | ForEach-Object { Write-Host "FOUND: $($_.FullName)" }
+          Write-Host "--- cppwinrt headers ---"
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits" -Recurse -Filter "Windows.Foundation.h" -ErrorAction SilentlyContinue |
+            Select-Object -First 3 | ForEach-Object { Write-Host "FOUND: $($_.FullName)" }
+
       - name: Setup flutter
         uses: subosito/flutter-action@v2
         with:

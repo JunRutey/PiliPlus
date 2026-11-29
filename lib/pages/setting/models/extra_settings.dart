@@ -18,6 +18,7 @@ import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
+import 'package:PiliPlus/utils/desktop/auto_start.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -46,6 +47,15 @@ List<SettingsModel> get extraSettings => [
       defaultVal: true,
       onChanged: (value) => WindowController.instance.minimizeOnExit = value,
     ),
+    if (Platform.isWindows)
+      SwitchModel(
+        title: '开机自启',
+        subtitle: '开机后自动启动并最小化到托盘',
+        leading: const Icon(Icons.power_settings_new),
+        setKey: SettingBoxKey.autoStart,
+        defaultVal: false,
+        onChanged: AutoStart.setEnabled,
+      ),
     NormalModel(
       title: '缓存路径',
       getSubtitle: () => downloadPath,
@@ -95,12 +105,15 @@ List<SettingsModel> get extraSettings => [
     setKey: SettingBoxKey.openInBrowser,
     defaultVal: false,
   ),
-  NormalModel(
-    title: '横向滑动阈值',
-    getSubtitle: () => '当前:「${Pref.touchSlopH}」，系统默认值: $deviceTouchSlop',
-    onTap: _showTouchSlopDialog,
-    leading: const Icon(Icons.pan_tool_alt_outlined),
-  ),
+  // 鼠标拖拽用的是 kPrecisePointerHitSlop，不受该阈值影响，
+  // 只有触摸/触控笔才会用到。
+  if (PlatformUtils.isMobile)
+    NormalModel(
+      title: '横向滑动阈值',
+      getSubtitle: () => '当前:「${Pref.touchSlopH}」，系统默认值: $deviceTouchSlop',
+      onTap: _showTouchSlopDialog,
+      leading: const Icon(Icons.pan_tool_alt_outlined),
+    ),
   NormalModel(
     title: '刷新指示器高度',
     leading: const Icon(Icons.height),
@@ -165,16 +178,18 @@ List<SettingsModel> get extraSettings => [
     defaultVal: false,
     onChanged: (value) => ImageGridView.enableImgMenu = value,
   ),
-  SwitchModel(
-    setKey: SettingBoxKey.feedBackEnable,
-    onChanged: (value) {
-      enableFeedback = value;
-      feedBack();
-    },
-    leading: const Icon(Icons.vibration_outlined),
-    title: '震动反馈',
-    subtitle: '请确定手机设置中已开启震动反馈',
-  ),
+  // 震动反馈走 HapticFeedback，只有移动设备有震动马达。
+  if (PlatformUtils.isMobile)
+    SwitchModel(
+      setKey: SettingBoxKey.feedBackEnable,
+      onChanged: (value) {
+        enableFeedback = value;
+        feedBack();
+      },
+      leading: const Icon(Icons.vibration_outlined),
+      title: '震动反馈',
+      subtitle: '请确定手机设置中已开启震动反馈',
+    ),
   const SwitchModel(
     title: '大家都在搜',
     subtitle: '是否展示「大家都在搜」',
